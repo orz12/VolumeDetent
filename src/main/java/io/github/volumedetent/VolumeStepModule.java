@@ -1,4 +1,4 @@
-package io.github.detent;
+package io.github.volumedetent;
 
 import android.content.SharedPreferences;
 import android.media.AudioManager;
@@ -18,7 +18,7 @@ import io.github.libxposed.api.XposedModuleInterface;
  */
 public final class VolumeStepModule extends XposedModule {
 
-    private static final String TAG = "Detent";
+    private static final String TAG = "VolumeDetent";
 
     private static final int STREAM_MUSIC = AudioManager.STREAM_MUSIC;
     /** AudioService 内部索引 = 用户档位 × 10。 */

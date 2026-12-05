@@ -1,4 +1,4 @@
-package io.github.detent;
+package io.github.volumedetent;
 
 import android.app.Application;
 import android.os.Handler;

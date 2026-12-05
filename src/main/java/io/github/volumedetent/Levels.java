@@ -1,4 +1,4 @@
-package io.github.detent;
+package io.github.volumedetent;
 
 import java.util.TreeSet;
 

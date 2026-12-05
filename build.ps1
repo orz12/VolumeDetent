@@ -64,13 +64,13 @@ if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 Write-Host "[6/6] sign"
 $KeyDir = Join-Path $Proj ".keystore"
 New-Item -ItemType Directory -Force -Path $KeyDir | Out-Null
-$Ks = Join-Path $KeyDir "detent.jks"
+$Ks = Join-Path $KeyDir "volumedetent.jks"
 if (-not (Test-Path $Ks)) {
     & $Keytool -genkeypair -keystore $Ks -storepass android -keypass android `
         -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 `
-        -dname "CN=Detent,O=Android,C=US" | Out-Null
+        -dname "CN=VolumeDetent,O=Android,C=US" | Out-Null
 }
-$Apk = Join-Path $Dist "Detent-$VerName.apk"
+$Apk = Join-Path $Dist "VolumeDetent-$VerName.apk"
 & java -jar (Join-Path $Bt "lib\apksigner.jar") sign --ks $Ks --ks-pass pass:android `
     --key-pass pass:android --ks-key-alias androiddebugkey --min-sdk-version 28 `
     --out $Apk $aligned

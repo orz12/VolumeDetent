@@ -1,4 +1,4 @@
-package io.github.detent;
+package io.github.volumedetent;
 
 /** 框架远程偏好里的档位配置。界面写入，system_server 只读。 */
 final class RemoteConfig {
