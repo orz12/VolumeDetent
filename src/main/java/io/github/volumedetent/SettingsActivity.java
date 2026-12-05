@@ -2,14 +2,22 @@ package io.github.volumedetent;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -28,6 +36,21 @@ import io.github.libxposed.service.XposedService;
 public class SettingsActivity extends Activity {
 
     private static final long VOLUME_POLL_MS = 200L;
+
+    /** 与启动图标底色 res/values/colors.xml icon_bg 相同。 */
+    private static final int COLOR_PRIMARY = 0xFF6750A4;
+    private static final int COLOR_PAGE = 0xFFF6F2FA;
+    private static final int COLOR_CARD = 0xFFFFFFFF;
+    private static final int COLOR_FIELD = 0xFFFFFFFF;
+    private static final int COLOR_TONAL = 0xFFEADDFF;
+    private static final int COLOR_ON_TONAL = 0xFF4F378B;
+    private static final int COLOR_TEXT = 0xFF1D1B20;
+    private static final int COLOR_TEXT_SECONDARY = 0xFF49454F;
+    private static final int COLOR_HINT = 0xFF79747E;
+    private static final int COLOR_OUTLINE = 0xFFD3C8E0;
+    private static final int COLOR_SUCCESS = 0xFF1B7F3A;
+    private static final int COLOR_ERROR = 0xFFB3261E;
+    private static final int RADIUS_DP = 16;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Runnable mVolumePoll = new Runnable() {
@@ -53,12 +76,20 @@ public class SettingsActivity extends Activity {
         mAudio = getSystemService(AudioManager.class);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setClipChildren(false);
+        scroll.setBackgroundColor(COLOR_PAGE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
         int pad = dp(20);
         root.setPadding(pad, pad, pad, pad);
-        scroll.addView(root);
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
+        applySystemBars();
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             int top = 0;
             int bottom = 0;
@@ -73,59 +104,71 @@ public class SettingsActivity extends Activity {
         });
 
         TextView title = new TextView(this);
-        title.setText("音量键档位");
+        title.setText("音量键档位配置");
         title.setTextSize(24);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(0xFF1D1B20);
+        title.setTextColor(COLOR_TEXT);
+        title.setLetterSpacing(0.01f);
         root.addView(title);
 
+        LinearLayout status = card();
         mVolume = bodyText();
         mVolume.setTextSize(20);
-        mVolume.setTextColor(0xFF1D1B20);
-        root.addView(mVolume, gapTop(12));
+        mVolume.setTextColor(COLOR_TEXT);
+        mVolume.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        status.addView(mVolume);
 
         mConfirm = bodyText();
+        mConfirm.setTextSize(14);
         mConfirm.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        root.addView(mConfirm, gapTop(8));
+        mConfirm.setVisibility(View.GONE);
+        status.addView(mConfirm, gapTop(6));
 
         mKeyMode = bodyText();
-        root.addView(mKeyMode, gapTop(4));
+        mKeyMode.setTextSize(14);
+        status.addView(mKeyMode, gapTop(4));
+        root.addView(status, gapTop(16));
 
         TextView label = bodyText();
         label.setText("音量档位配置");
         label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        label.setTextColor(0xFF1D1B20);
-        root.addView(label, gapTop(20));
+        label.setTextColor(COLOR_TEXT);
+        root.addView(label, gapTop(22));
 
         mLevels = new EditText(this);
         mLevels.setTextSize(16);
+        mLevels.setTextColor(COLOR_TEXT);
+        mLevels.setHintTextColor(COLOR_HINT);
         mLevels.setMinLines(3);
-        mLevels.setGravity(Gravity.TOP);
-        mLevels.setBackgroundColor(0xFFF3EDF7);
-        mLevels.setPadding(dp(12), dp(12), dp(12), dp(12));
+        mLevels.setGravity(Gravity.TOP | Gravity.START);
+        mLevels.setLineSpacing(dp(2), 1f);
+        styleField(mLevels);
         mLevels.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        showRecommended();
         root.addView(mLevels, gapTop(8));
 
         TextView hint = bodyText();
-        hint.setText("用逗号分开。大于当前上限的数字会去掉。使用音量界面的滑条控制不受档位约束。");
+        hint.setText("用逗号分隔档位值，超过上限会忽略。\n音量滑动条不受档位约束。\n首次重启/软重启后生效，生效期间可随时修改档位。");
         hint.setTextSize(13);
-        root.addView(hint, gapTop(8));
+        hint.setTextColor(COLOR_HINT);
+        hint.setLineSpacing(dp(2), 1f);
+        root.addView(hint, gapTop(10));
 
-        Button save = button("保存");
+        Button save = button("保存自定义配置", ButtonRole.TONAL);
         save.setOnClickListener(v -> saveCustom(mLevels.getText().toString(), "保存成功"));
-        root.addView(save, gapTop(16));
+        root.addView(save, buttonParams(20));
 
-        Button recommend = button("使用推荐方案");
+        Button recommend = button("一键使用推荐方案", ButtonRole.PRIMARY);
         recommend.setOnClickListener(v -> {
             String text = Levels.formatSpaced(Levels.recommended(currentMax()));
             mLevels.setText(text);
             saveCustom(text, "使用推荐方案成功");
         });
-        root.addView(recommend, gapTop(8));
+        root.addView(recommend, buttonParams(10));
 
-        Button system = button("恢复系统默认档位");
+        Button system = button("恢复系统默认档位", ButtonRole.OUTLINE);
         system.setOnClickListener(v -> restoreSystem());
-        root.addView(system, gapTop(8));
+        root.addView(system, buttonParams(10));
 
         refreshVolume();
         ModuleApp.setListener(mServiceListener);
@@ -163,9 +206,15 @@ public class SettingsActivity extends Activity {
         refreshKeyMode();
     }
 
+    /** 还读不到已存档位时，输入框先显示推荐方案。 */
+    private void showRecommended() {
+        mLevels.setText(Levels.formatSpaced(Levels.recommended(currentMax())));
+    }
+
     private void loadLevels() {
         SharedPreferences prefs = prefsOrNull();
         if (prefs == null) {
+            showRecommended();
             return;
         }
         String stored = prefs.getString(RemoteConfig.KEY_LEVELS, "");
@@ -233,24 +282,25 @@ public class SettingsActivity extends Activity {
         String percent = max <= 0
                 ? "0.00"
                 : String.format(Locale.US, "%.2f", cur * 100.0 / max);
-        mVolume.setText("当前 " + cur + " / " + max + " · " + percent + "%");
+        mVolume.setText("当前媒体音量 " + cur + " / " + max + " （" + percent + "%）");
     }
 
     private void showResult(String text, boolean ok) {
         mConfirm.setText(text);
-        mConfirm.setTextColor(ok ? 0xFF1B7F3A : 0xFFB3261E);
+        mConfirm.setTextColor(ok ? COLOR_SUCCESS : COLOR_ERROR);
+        mConfirm.setVisibility(View.VISIBLE);
         toast(text);
     }
 
     private void refreshKeyMode() {
         if (ModuleApp.service() == null) {
-            mKeyMode.setText("当前模式：框架未连接");
+            mKeyMode.setText("状态：框架未连接");
             return;
         }
         if (readEnabled() != 0) {
-            mKeyMode.setText("当前模式：自定义档位");
+            mKeyMode.setText("模式：自定义档位");
         } else {
-            mKeyMode.setText("当前模式：系统默认");
+            mKeyMode.setText("模式：系统默认");
         }
     }
 
@@ -288,21 +338,162 @@ public class SettingsActivity extends Activity {
     private TextView bodyText() {
         TextView tv = new TextView(this);
         tv.setTextSize(15);
-        tv.setTextColor(0xFF49454F);
+        tv.setTextColor(COLOR_TEXT_SECONDARY);
         return tv;
     }
 
-    private Button button(String text) {
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int inset = dp(16);
+        card.setPadding(inset, inset, inset, inset);
+        float radius = dp(RADIUS_DP);
+        card.setBackground(shape(COLOR_CARD, 0, radius));
+        card.setElevation(dp(2));
+        roundClip(card, radius);
+        tintShadow(card, 0x1A6750A4, 0x246750A4);
+        return card;
+    }
+
+    private void styleField(EditText field) {
+        float radius = dp(RADIUS_DP);
+        GradientDrawable background = shape(COLOR_FIELD, COLOR_OUTLINE, radius);
+        field.setBackground(background);
+        int inset = dp(14);
+        field.setPadding(inset, inset, inset, inset);
+        field.setOnFocusChangeListener((v, hasFocus) -> background.setStroke(
+                hasFocus ? dp(2) : Math.max(1, dp(1)),
+                hasFocus ? COLOR_PRIMARY : COLOR_OUTLINE));
+        if (Build.VERSION.SDK_INT >= 29) {
+            GradientDrawable cursor = new GradientDrawable();
+            cursor.setShape(GradientDrawable.RECTANGLE);
+            cursor.setColor(COLOR_PRIMARY);
+            cursor.setSize(Math.max(2, dp(2)), dp(22));
+            field.setTextCursorDrawable(cursor);
+        }
+    }
+
+    private Button button(String text, ButtonRole role) {
         Button button = new Button(this);
         button.setText(text);
         button.setAllCaps(false);
+        button.setTextSize(15);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setPadding(dp(16), 0, dp(16), 0);
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+
+        float radius = dp(RADIUS_DP);
+        int fill;
+        int textColor;
+        int stroke;
+        int ripple;
+        float elevation;
+        if (role == ButtonRole.PRIMARY) {
+            fill = COLOR_PRIMARY;
+            textColor = 0xFFFFFFFF;
+            stroke = 0;
+            ripple = 0x40FFFFFF;
+            elevation = dp(5);
+        } else if (role == ButtonRole.TONAL) {
+            fill = COLOR_TONAL;
+            textColor = COLOR_ON_TONAL;
+            stroke = 0;
+            ripple = 0x336750A4;
+            elevation = dp(1);
+        } else {
+            fill = COLOR_CARD;
+            textColor = COLOR_TEXT_SECONDARY;
+            stroke = COLOR_OUTLINE;
+            ripple = 0x226750A4;
+            elevation = 0f;
+        }
+        button.setTextColor(textColor);
+        button.setBackground(ripple(fill, stroke, ripple, radius));
+        button.setElevation(elevation);
+        roundClip(button, radius);
+        if (role == ButtonRole.PRIMARY) {
+            tintShadow(button, 0x666750A4, 0xB36750A4);
+        } else if (role == ButtonRole.TONAL) {
+            tintShadow(button, 0x146750A4, 0x226750A4);
+        }
         return button;
+    }
+
+    private GradientDrawable shape(int fill, int stroke, float radiusPx) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(radiusPx);
+        drawable.setColor(fill);
+        if (stroke != 0) {
+            drawable.setStroke(Math.max(1, dp(1)), stroke);
+        }
+        return drawable;
+    }
+
+    private RippleDrawable ripple(int fill, int stroke, int ripple, float radiusPx) {
+        return new RippleDrawable(
+                ColorStateList.valueOf(ripple),
+                shape(fill, stroke, radiusPx),
+                shape(0xFFFFFFFF, 0, radiusPx));
+    }
+
+    private void roundClip(View view, float radiusPx) {
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View outlined, Outline outline) {
+                outline.setRoundRect(0, 0, outlined.getWidth(), outlined.getHeight(), radiusPx);
+            }
+        });
+        view.setClipToOutline(true);
+    }
+
+    private void tintShadow(View view, int ambient, int spot) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            view.setOutlineAmbientShadowColor(ambient);
+            view.setOutlineSpotShadowColor(spot);
+        }
+    }
+
+    private void applySystemBars() {
+        getWindow().setBackgroundDrawable(new ColorDrawable(COLOR_PAGE));
+        getWindow().setStatusBarColor(COLOR_PAGE);
+        getWindow().setNavigationBarColor(COLOR_PAGE);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsAppearance(
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+
+    private enum ButtonRole {
+        PRIMARY, TONAL, OUTLINE
     }
 
     private LinearLayout.LayoutParams gapTop(int dp) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(dp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+        lp.topMargin = dp(topDp);
         return lp;
     }
 

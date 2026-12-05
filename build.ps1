@@ -1,4 +1,8 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param(
+    [switch]$Install
+)
+
+$ErrorActionPreference = "Stop"
 $Proj = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
 $Bt = Join-Path $Sdk "build-tools\36.0.0"
@@ -77,3 +81,12 @@ $Apk = Join-Path $Dist "VolumeDetent-$VerName.apk"
 if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
 & java -jar (Join-Path $Bt "lib\apksigner.jar") verify --min-sdk-version 28 $Apk
 Write-Host "OK $Apk"
+
+if ($Install) {
+    $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
+    if (-not (Test-Path $adb)) { throw "缺少 adb: $adb" }
+    Write-Host "[7/7] install"
+    & $adb install -r $Apk
+    if ($LASTEXITCODE -ne 0) { throw "adb install failed" }
+    Write-Host "Installed $Apk"
+}

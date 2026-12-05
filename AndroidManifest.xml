@@ -10,7 +10,7 @@
         android:name=".ModuleApp"
         android:allowBackup="false"
         android:hasCode="true"
-        android:label="VolumeDetent"
+        android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
@@ -23,7 +23,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:label="VolumeDetent"
+            android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
