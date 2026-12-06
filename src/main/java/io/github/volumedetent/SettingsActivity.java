@@ -1,7 +1,9 @@
 package io.github.volumedetent;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -9,10 +11,16 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -56,6 +64,7 @@ public class SettingsActivity extends Activity {
     /** 系统框架在作用域和进程名里都叫 system。见 libxposed 作用域说明。 */
     private static final String SCOPE_SYSTEM = "system";
     private static final int SYSTEM_UID = 1000;
+    private static final String REPO_URL = "https://github.com/orz12/VolumeDetent";
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Runnable mVolumePoll = new Runnable() {
@@ -69,6 +78,7 @@ public class SettingsActivity extends Activity {
 
     private EditText mLevels;
     private TextView mVolume;
+    private TextView mPercent;
     private TextView mConfirm;
     private TextView mKeyMode;
     private AudioManager mAudio;
@@ -80,6 +90,13 @@ public class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         mAudio = getSystemService(AudioManager.class);
 
+        int pad = dp(20);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(COLOR_PAGE);
+        page.setClipChildren(false);
+        page.setClipToPadding(false);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -89,22 +106,33 @@ public class SettingsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClipChildren(false);
         root.setClipToPadding(false);
-        int pad = dp(20);
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView footer = footerNote();
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        footerParams.leftMargin = pad;
+        footerParams.rightMargin = pad;
+        footerParams.bottomMargin = pad;
+        page.addView(footer, footerParams);
+
+        setContentView(page);
         applySystemBars();
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+        page.setOnApplyWindowInsetsListener((v, insets) -> {
             int top = 0;
             int bottom = 0;
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets sys = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.ime());
+                android.graphics.Insets sys = insets.getInsets(WindowInsets.Type.systemBars());
                 top = sys.top;
                 bottom = sys.bottom;
             }
-            root.setPadding(pad, pad + top, pad, pad + bottom);
+            root.setPadding(pad, pad + top, pad, pad);
+            footerParams.bottomMargin = pad + bottom;
+            footer.setLayoutParams(footerParams);
             return insets;
         });
 
@@ -117,11 +145,30 @@ public class SettingsActivity extends Activity {
         root.addView(title);
 
         LinearLayout status = card();
+        TextView volumeLabel = bodyText();
+        volumeLabel.setText("当前媒体音量");
+        volumeLabel.setTextSize(15);
+        volumeLabel.setTextColor(COLOR_HINT);
+        status.addView(volumeLabel);
+
+        LinearLayout volumeRow = new LinearLayout(this);
+        volumeRow.setOrientation(LinearLayout.HORIZONTAL);
+        volumeRow.setGravity(Gravity.CENTER_VERTICAL);
         mVolume = bodyText();
         mVolume.setTextSize(20);
         mVolume.setTextColor(COLOR_TEXT);
+        mVolume.setSingleLine(true);
         mVolume.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        status.addView(mVolume);
+        volumeRow.addView(mVolume, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        mPercent = bodyText();
+        mPercent.setTextSize(18);
+        mPercent.setTextColor(COLOR_TEXT_SECONDARY);
+        mPercent.setSingleLine(true);
+        mPercent.setGravity(Gravity.END);
+        mPercent.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        volumeRow.addView(mPercent);
+        status.addView(volumeRow, gapTop(2));
 
         mConfirm = bodyText();
         mConfirm.setTextSize(14);
@@ -130,7 +177,7 @@ public class SettingsActivity extends Activity {
         status.addView(mConfirm, gapTop(6));
 
         mKeyMode = bodyText();
-        mKeyMode.setTextSize(14);
+        mKeyMode.setTextSize(15);
         status.addView(mKeyMode, gapTop(4));
         root.addView(status, gapTop(16));
 
@@ -287,7 +334,8 @@ public class SettingsActivity extends Activity {
         String percent = max <= 0
                 ? "0.00"
                 : String.format(Locale.US, "%.2f", cur * 100.0 / max);
-        mVolume.setText("当前媒体音量 " + cur + " / " + max + " (" + percent + "%)");
+        mVolume.setText(cur + " / " + max);
+        mPercent.setText(percent + "%");
     }
 
     private void showResult(String text, boolean ok) {
@@ -378,6 +426,56 @@ public class SettingsActivity extends Activity {
             return 0;
         }
         return mAudio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    private TextView footerNote() {
+        String version = versionName();
+        String repoLead = "Github 仓库：";
+        SpannableString text = new SpannableString(repoLead + REPO_URL + "\nv" + version);
+        text.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(View widget) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)));
+            }
+
+            @Override
+            public void updateDrawState(TextPaint paint) {
+                paint.setColor(COLOR_PRIMARY);
+            }
+        }, repoLead.length(), repoLead.length() + REPO_URL.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        TextView note = bodyText();
+        note.setText(text);
+        note.setTextSize(13);
+        note.setGravity(Gravity.CENTER);
+        note.setLineSpacing(dp(3), 1f);
+        note.setMovementMethod(LinkMovementMethod.getInstance());
+        note.setHighlightColor(0x336750A4);
+        return note;
+    }
+
+    private String versionName() {
+        try {
+            String name = packageInfo().versionName;
+            if (name != null && !name.isEmpty()) {
+                return name;
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return "";
+    }
+
+    private android.content.pm.PackageInfo packageInfo() throws PackageManager.NameNotFoundException {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return getPackageManager().getPackageInfo(
+                    getPackageName(), PackageManager.PackageInfoFlags.of(0));
+        }
+        return packageInfoLegacy();
+    }
+
+    @SuppressWarnings("deprecation")
+    private android.content.pm.PackageInfo packageInfoLegacy() throws PackageManager.NameNotFoundException {
+        return getPackageManager().getPackageInfo(getPackageName(), 0);
     }
 
     private TextView bodyText() {
@@ -507,8 +605,6 @@ public class SettingsActivity extends Activity {
 
     private void applySystemBars() {
         getWindow().setBackgroundDrawable(new ColorDrawable(COLOR_PAGE));
-        getWindow().setStatusBarColor(COLOR_PAGE);
-        getWindow().setNavigationBarColor(COLOR_PAGE);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
@@ -519,9 +615,24 @@ public class SettingsActivity extends Activity {
                                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            setLegacySystemBarIcons();
         }
+        if (Build.VERSION.SDK_INT < 35) {
+            setLegacyBarColors();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setLegacySystemBarIcons() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+
+    /** Android 15 起改由窗口背景铺到系统栏后面，旧接口只留给更早的系统。 */
+    @SuppressWarnings("deprecation")
+    private void setLegacyBarColors() {
+        getWindow().setStatusBarColor(COLOR_PAGE);
+        getWindow().setNavigationBarColor(COLOR_PAGE);
     }
 
     private enum ButtonRole {
