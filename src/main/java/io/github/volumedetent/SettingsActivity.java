@@ -26,8 +26,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
 import java.util.Locale;
 
+import io.github.libxposed.service.HookedTarget;
 import io.github.libxposed.service.XposedService;
 
 /**
@@ -51,6 +53,9 @@ public class SettingsActivity extends Activity {
     private static final int COLOR_SUCCESS = 0xFF1B7F3A;
     private static final int COLOR_ERROR = 0xFFB3261E;
     private static final int RADIUS_DP = 16;
+    /** 系统框架在作用域和进程名里都叫 system。见 libxposed 作用域说明。 */
+    private static final String SCOPE_SYSTEM = "system";
+    private static final int SYSTEM_UID = 1000;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Runnable mVolumePoll = new Runnable() {
@@ -251,7 +256,7 @@ public class SettingsActivity extends Activity {
     private void sendConfig(int enabled, String levelsOrNull, String okText) {
         XposedService service = ModuleApp.service();
         if (service == null) {
-            showResult("框架未连接", false);
+            showResult("LSP 框架未连接", false);
             refreshKeyMode();
             return;
         }
@@ -282,7 +287,7 @@ public class SettingsActivity extends Activity {
         String percent = max <= 0
                 ? "0.00"
                 : String.format(Locale.US, "%.2f", cur * 100.0 / max);
-        mVolume.setText("当前媒体音量 " + cur + " / " + max + " （" + percent + "%）");
+        mVolume.setText("当前媒体音量 " + cur + " / " + max + " (" + percent + "%)");
     }
 
     private void showResult(String text, boolean ok) {
@@ -293,15 +298,55 @@ public class SettingsActivity extends Activity {
     }
 
     private void refreshKeyMode() {
-        if (ModuleApp.service() == null) {
-            mKeyMode.setText("状态：框架未连接");
+        XposedService service = ModuleApp.service();
+        if (service == null) {
+            showStatus("LSP 框架未连接", COLOR_ERROR);
+            return;
+        }
+        boolean scoped;
+        boolean loaded;
+        try {
+            List<String> scope = service.getScope();
+            scoped = scope != null && scope.contains(SCOPE_SYSTEM);
+            loaded = scoped && systemLoaded(service.getRunningTargets());
+        } catch (Throwable t) {
+            showStatus("获取 LSP 框架作用域失败", COLOR_ERROR);
+            return;
+        }
+        if (!scoped) {
+            showStatus("作用域未勾选系统框架", COLOR_ERROR);
+            return;
+        }
+        if (!loaded) {
+            showStatus("未 hook 系统框架，重启/软重启后生效", COLOR_ON_TONAL);
             return;
         }
         if (readEnabled() != 0) {
-            mKeyMode.setText("模式：自定义档位");
+            showStatus("模式：自定义档位", COLOR_TEXT_SECONDARY);
         } else {
-            mKeyMode.setText("模式：系统默认");
+            showStatus("模式：系统默认", COLOR_TEXT_SECONDARY);
         }
+    }
+
+    /** 进程名 system，或 uid 1000。getProcessName 只作诊断，uid 用来兜住名称差异。 */
+    private static boolean systemLoaded(List<HookedTarget> targets) {
+        if (targets == null) {
+            return false;
+        }
+        for (HookedTarget target : targets) {
+            if (target == null) {
+                continue;
+            }
+            if (SCOPE_SYSTEM.equals(target.getProcessName()) || target.getUid() == SYSTEM_UID) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void showStatus(String text, int color) {
+        mKeyMode.setText(text);
+        mKeyMode.setTextColor(color);
     }
 
     private int readEnabled() {

@@ -5,7 +5,7 @@ import java.util.TreeSet;
 /** 音量键允许停下的用户档位。0 表示静音，不写进列表。上限用系统当前值，不写死。 */
 public final class Levels {
 
-    private static final int[] RECOMMENDED_STOPS = {1, 2, 4, 8, 16, 32, 48, 64, 80, 112};
+    private static final int[] RECOMMENDED_STOPS = {1, 2, 4, 8, 16, 24, 32, 48, 64, 80, 112};
 
     private Levels() {
     }
